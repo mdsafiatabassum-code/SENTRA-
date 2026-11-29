@@ -1,0 +1,509 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list && data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isValidOptionalMapList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list && data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is map)
+      );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'fullName', 'email', 'preferredCommMethod',
+        'locationSharingEnabled', 'discreetModeEnabled',
+        'autoCheckInIntervalMins', 'onboardingComplete', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'fullName', 'email', 'phone', 'preferredCommMethod',
+        'homeLabel', 'workLabel', 'locationSharingEnabled', 'discreetModeEnabled',
+        'autoCheckInIntervalMins', 'onboardingComplete', 'createdAt', 'updatedAt'
+      ])
+      && data.uid == userId
+      && isValidId(data.uid)
+      && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+      && isValidOptionalString(data, 'phone', 40)
+      && data.preferredCommMethod in ['silent_sms_app', 'call_location', 'circle_escalation']
+      && isValidOptionalString(data, 'homeLabel', 160)
+      && isValidOptionalString(data, 'workLabel', 160)
+      && data.locationSharingEnabled is bool
+      && data.discreetModeEnabled is bool
+      && data.autoCheckInIntervalMins is number && data.autoCheckInIntervalMins >= 1 && data.autoCheckInIntervalMins <= 240
+      && data.onboardingComplete is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTrustedContact(data, userId, contactId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'name', 'relationship', 'phone',
+        'notifyOnSos', 'notifyOnJourney', 'notifyOnMissedCheckIn', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'relationship', 'phone', 'email',
+        'notifyOnSos', 'notifyOnJourney', 'notifyOnMissedCheckIn', 'createdAt', 'updatedAt'
+      ])
+      && data.id == contactId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+      && data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 80
+      && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40
+      && isValidOptionalString(data, 'email', 200)
+      && data.notifyOnSos is bool
+      && data.notifyOnJourney is bool
+      && data.notifyOnMissedCheckIn is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidJourney(data, userId, journeyId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'destination', 'travelMode', 'expectedArrivalAt',
+        'status', 'isSimulated', 'checkInIntervalMins', 'detectedEventType', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'destination', 'originLabel', 'travelMode', 'expectedArrivalAt',
+        'status', 'isSimulated', 'shareCode', 'sharedWithContactIds', 'checkInIntervalMins',
+        'lastCheckInLabel', 'detectedEventType', 'detectedEventMessage', 'routeSummary',
+        'createdAt', 'updatedAt'
+      ])
+      && data.id == journeyId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.destination is string && data.destination.size() >= 1 && data.destination.size() <= 240
+      && isValidOptionalString(data, 'originLabel', 240)
+      && data.travelMode in ['WALKING', 'CAB', 'TRANSIT', 'DRIVING']
+      && data.expectedArrivalAt is string && data.expectedArrivalAt.size() >= 1 && data.expectedArrivalAt.size() <= 64
+      && data.status in ['active', 'attention_needed', 'escalated', 'arrived_safely', 'cancelled']
+      && data.isSimulated is bool
+      && isValidOptionalString(data, 'shareCode', 32)
+      && isValidOptionalStringList(data, 'sharedWithContactIds', 20)
+      && data.checkInIntervalMins is number && data.checkInIntervalMins >= 1 && data.checkInIntervalMins <= 240
+      && isValidOptionalString(data, 'lastCheckInLabel', 120)
+      && data.detectedEventType in ['none', 'unexpected_route_change', 'unexpected_stop', 'missed_checkin', 'delayed_arrival']
+      && isValidOptionalString(data, 'detectedEventMessage', 400)
+      && isValidOptionalString(data, 'routeSummary', 240)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyEvent(data, userId, emergencyId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'triggerType', 'status', 'isDiscreet',
+        'locationLabel', 'notifiedCount', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'incidentCode', 'triggerType', 'status', 'isDiscreet',
+        'locationLabel', 'locationAccuracyMeters', 'locationCapturedAt', 'locationMode',
+        'journeyId', 'journeyDestination', 'journeyMode',
+        'notifiedCount', 'selectedContactIds', 'contactResponses', 'timeline',
+        'relayUpdates', 'primaryResponderName', 'relayShareCode', 'notes',
+        'createdAt', 'updatedAt'
+      ])
+      && data.id == emergencyId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && isValidOptionalString(data, 'incidentCode', 32)
+      && data.triggerType in ['manual_sos', 'discreet_sos', 'ai_escalation', 'missed_checkin', 'journey_event']
+      && data.status in ['confirming', 'active', 'contacts_notified', 'resolved', 'cancelled']
+      && data.isDiscreet is bool
+      && data.locationLabel is string && data.locationLabel.size() <= 240
+      && isValidOptionalNumber(data, 'locationAccuracyMeters', 0, 100000)
+      && isValidOptionalString(data, 'locationCapturedAt', 64)
+      && (!('locationMode' in data) || data.locationMode in ['last_known', 'live_session', 'unavailable'])
+      && isValidOptionalString(data, 'journeyId', 128)
+      && isValidOptionalString(data, 'journeyDestination', 240)
+      && isValidOptionalString(data, 'journeyMode', 32)
+      && data.notifiedCount is number && data.notifiedCount >= 0 && data.notifiedCount <= 100
+      && isValidOptionalStringList(data, 'selectedContactIds', 20)
+      && isValidOptionalMapList(data, 'contactResponses', 20)
+      && isValidOptionalMapList(data, 'timeline', 40)
+      && isValidOptionalMapList(data, 'relayUpdates', 30)
+      && isValidOptionalString(data, 'primaryResponderName', 120)
+      && isValidOptionalString(data, 'relayShareCode', 32)
+      && isValidOptionalString(data, 'notes', 1000)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidRescueRelay(data, relayId) {
+      return data.keys().hasAll([
+        'relayId', 'incidentCode', 'emergencyId', 'ownerId', 'ownerName',
+        'triggerType', 'status', 'locationLabel', 'allowedContactEmails',
+        'contactResponses', 'timeline', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'relayId', 'incidentCode', 'emergencyId', 'ownerId', 'ownerName',
+        'triggerType', 'status', 'locationLabel', 'locationAccuracyMeters',
+        'locationCapturedAt', 'locationMode', 'journeySummary',
+        'allowedContactEmails', 'contactResponses', 'timeline', 'relayUpdates',
+        'primaryResponderName', 'createdAt', 'updatedAt'
+      ])
+      && data.relayId == relayId
+      && isValidId(data.relayId)
+      && data.incidentCode is string && data.incidentCode.size() >= 3 && data.incidentCode.size() <= 32
+      && isValidId(data.emergencyId)
+      && isValidId(data.ownerId)
+      && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+      && data.triggerType in ['manual_sos', 'discreet_sos', 'ai_escalation', 'missed_checkin', 'journey_event']
+      && data.status in ['confirming', 'active', 'contacts_notified', 'resolved', 'cancelled']
+      && data.locationLabel is string && data.locationLabel.size() <= 240
+      && isValidOptionalNumber(data, 'locationAccuracyMeters', 0, 100000)
+      && isValidOptionalString(data, 'locationCapturedAt', 64)
+      && (!('locationMode' in data) || data.locationMode in ['last_known', 'live_session', 'unavailable'])
+      && isValidOptionalString(data, 'journeySummary', 240)
+      && data.allowedContactEmails is list && data.allowedContactEmails.size() <= 20
+      && (data.allowedContactEmails.size() == 0 || data.allowedContactEmails[0] is string)
+      && data.contactResponses is list && data.contactResponses.size() <= 20
+      && (data.contactResponses.size() == 0 || data.contactResponses[0] is map)
+      && data.timeline is list && data.timeline.size() <= 40
+      && (data.timeline.size() == 0 || data.timeline[0] is map)
+      && isValidOptionalMapList(data, 'relayUpdates', 30)
+      && isValidOptionalString(data, 'primaryResponderName', 120)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidIncidentReport(data, userId, incidentId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'title', 'description', 'occurredAt',
+        'severity', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'title', 'category', 'description', 'occurredAt',
+        'locationLabel', 'peopleInvolved', 'severity', 'notes',
+        'attachmentNames', 'evidenceItems', 'aiSummary',
+        'status', 'createdAt', 'updatedAt'
+      ])
+      && data.id == incidentId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+      && (!('category' in data) || data.category in ['harassment', 'stalking', 'unsafe_transit', 'unwanted_attention', 'verbal_threat', 'other'])
+      && data.description is string && data.description.size() >= 1 && data.description.size() <= 4000
+      && data.occurredAt is string && data.occurredAt.size() >= 1 && data.occurredAt.size() <= 64
+      && isValidOptionalString(data, 'locationLabel', 240)
+      && isValidOptionalString(data, 'peopleInvolved', 400)
+      && data.severity in ['low', 'moderate', 'high', 'critical']
+      && isValidOptionalString(data, 'notes', 2000)
+      && isValidOptionalStringList(data, 'attachmentNames', 10)
+      && isValidOptionalMapList(data, 'evidenceItems', 20)
+      && (!('aiSummary' in data) || (
+        data.aiSummary is map &&
+        data.aiSummary.keys().hasOnly(['chronologicalSummary', 'sequenceOfEvents', 'reportedFacts', 'assumptionsToSeparate', 'missingInformation', 'source', 'generatedAt']) &&
+        isValidOptionalString(data.aiSummary, 'chronologicalSummary', 2000)
+      ))
+      && data.status in ['draft', 'open', 'resolved']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyCheckIn(data, userId, checkinId) {
+      return data.keys().hasAll(['id', 'ownerId', 'category', 'summary', 'createdAt'])
+      && data.keys().hasOnly(['id', 'ownerId', 'category', 'summary', 'createdAt'])
+      && data.id == checkinId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.category in ['checkin_safe', 'journey_started', 'journey_arrived', 'emergency_triggered', 'emergency_resolved', 'incident_logged', 'rehearsal_completed']
+      && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSafetyRehearsal(data, userId, rehearsalId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'scenarioId', 'scenarioTitle', 'topic',
+        'selectedActions', 'preparednessScore', 'completedAt', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'scenarioId', 'scenarioTitle', 'topic',
+        'selectedActions', 'aiFeedbackNotes', 'preparednessScore',
+        'lessonsLearned', 'completedAt', 'createdAt'
+      ])
+      && data.id == rehearsalId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.scenarioId is string && data.scenarioId.size() >= 1 && data.scenarioId.size() <= 64
+      && data.scenarioTitle is string && data.scenarioTitle.size() >= 1 && data.scenarioTitle.size() <= 160
+      && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
+      && data.selectedActions is list && data.selectedActions.size() <= 10
+      && (data.selectedActions.size() == 0 || data.selectedActions[0] is string)
+      && isValidOptionalStringList(data, 'aiFeedbackNotes', 10)
+      && data.preparednessScore is number && data.preparednessScore >= 0 && data.preparednessScore <= 100
+      && isValidOptionalStringList(data, 'lessonsLearned', 10)
+      && data.completedAt is string && data.completedAt.size() >= 1 && data.completedAt.size() <= 64
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSharedJourney(data, shareCode) {
+      return data.keys().hasAll([
+        'shareCode', 'ownerId', 'ownerName', 'destination', 'travelMode',
+        'status', 'emergencyActive', 'isSimulated', 'allowedContactEmails', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'shareCode', 'ownerId', 'ownerName', 'destination', 'travelMode',
+        'status', 'emergencyActive', 'lastLocationLabel', 'lastCheckInLabel',
+        'expectedArrivalAt', 'isSimulated', 'allowedContactEmails', 'updatedAt'
+      ])
+      && data.shareCode == shareCode
+      && isValidId(data.shareCode)
+      && data.ownerId == request.auth.uid
+      && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+      && data.destination is string && data.destination.size() >= 1 && data.destination.size() <= 240
+      && data.travelMode in ['WALKING', 'CAB', 'TRANSIT', 'DRIVING']
+      && data.status in ['active', 'attention_needed', 'escalated', 'arrived_safely', 'cancelled']
+      && data.emergencyActive is bool
+      && isValidOptionalString(data, 'lastLocationLabel', 240)
+      && isValidOptionalString(data, 'lastCheckInLabel', 120)
+      && isValidOptionalString(data, 'expectedArrivalAt', 64)
+      && data.isSimulated is bool
+      && data.allowedContactEmails is list && data.allowedContactEmails.size() <= 20
+      && (data.allowedContactEmails.size() == 0 || data.allowedContactEmails[0] is string)
+      && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'email', 'phone', 'preferredCommMethod', 'homeLabel',
+          'workLabel', 'locationSharingEnabled', 'discreetModeEnabled',
+          'autoCheckInIntervalMins', 'onboardingComplete', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerified() && isOwner(userId);
+
+      match /contacts/{contactId} {
+        allow get: if isValidId(contactId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(contactId) && isVerified() && isOwner(userId)
+          && isValidTrustedContact(incoming(), userId, contactId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(contactId) && isVerified() && isOwner(userId)
+          && isValidTrustedContact(incoming(), userId, contactId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'relationship', 'phone', 'email',
+            'notifyOnSos', 'notifyOnJourney', 'notifyOnMissedCheckIn', 'updatedAt'
+          ]);
+        allow delete: if isValidId(contactId) && isVerified() && isOwner(userId);
+      }
+
+      match /journeys/{journeyId} {
+        allow get: if isValidId(journeyId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(journeyId) && isVerified() && isOwner(userId)
+          && isValidJourney(incoming(), userId, journeyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(journeyId) && isVerified() && isOwner(userId)
+          && isValidJourney(incoming(), userId, journeyId)
+          && !(existing().status in ['arrived_safely', 'cancelled'])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastCheckInLabel', 'detectedEventType', 'detectedEventMessage', 'status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sharedWithContactIds', 'updatedAt'])
+          );
+        allow delete: if isValidId(journeyId) && isVerified() && isOwner(userId);
+      }
+
+      match /emergencies/{emergencyId} {
+        allow get: if isValidId(emergencyId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(emergencyId) && isVerified() && isOwner(userId)
+          && isValidEmergencyEvent(incoming(), userId, emergencyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(emergencyId) && isVerified() && isOwner(userId)
+          && isValidEmergencyEvent(incoming(), userId, emergencyId)
+          && !(existing().status in ['resolved', 'cancelled'])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().triggerType == existing().triggerType
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'locationLabel', 'locationAccuracyMeters', 'locationCapturedAt', 'locationMode',
+              'notifiedCount', 'selectedContactIds', 'contactResponses', 'timeline',
+              'relayUpdates', 'primaryResponderName', 'relayShareCode', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(emergencyId) && isVerified() && isOwner(userId);
+      }
+
+      match /incidents/{incidentId} {
+        allow get: if isValidId(incidentId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(incidentId) && isVerified() && isOwner(userId)
+          && isValidIncidentReport(incoming(), userId, incidentId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(incidentId) && isVerified() && isOwner(userId)
+          && isValidIncidentReport(incoming(), userId, incidentId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'description', 'occurredAt', 'locationLabel',
+            'peopleInvolved', 'severity', 'notes', 'attachmentNames',
+            'evidenceItems', 'aiSummary', 'status', 'updatedAt'
+          ]);
+        allow delete: if isValidId(incidentId) && isVerified() && isOwner(userId);
+      }
+
+      match /checkins/{checkinId} {
+        allow get: if isValidId(checkinId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(checkinId) && isVerified() && isOwner(userId)
+          && isValidSafetyCheckIn(incoming(), userId, checkinId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(checkinId) && isVerified() && isOwner(userId);
+      }
+
+      match /rehearsals/{rehearsalId} {
+        allow get: if isValidId(rehearsalId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(rehearsalId) && isVerified() && isOwner(userId)
+          && isValidSafetyRehearsal(incoming(), userId, rehearsalId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(rehearsalId) && isVerified() && isOwner(userId);
+      }
+    }
+
+    match /sharedJourneys/{shareCode} {
+      allow get: if isValidId(shareCode) && isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        (request.auth.token.email in existing().allowedContactEmails)
+      );
+      allow list: if isVerified() && (
+        resource.data.ownerId == request.auth.uid ||
+        (request.auth.token.email in resource.data.allowedContactEmails)
+      );
+      allow create: if isValidId(shareCode) && isVerified()
+        && isValidSharedJourney(incoming(), shareCode)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shareCode) && isVerified()
+        && existing().ownerId == request.auth.uid
+        && isValidSharedJourney(incoming(), shareCode)
+        && incoming().shareCode == existing().shareCode
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'emergencyActive', 'lastLocationLabel', 'lastCheckInLabel',
+          'expectedArrivalAt', 'allowedContactEmails', 'updatedAt'
+        ]);
+      allow delete: if isValidId(shareCode) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /rescueRelays/{relayId} {
+      allow get: if isValidId(relayId) && isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        (request.auth.token.email in existing().allowedContactEmails)
+      );
+      allow list: if isVerified() && (
+        resource.data.ownerId == request.auth.uid ||
+        (request.auth.token.email in resource.data.allowedContactEmails)
+      );
+      allow create: if isValidId(relayId) && isVerified()
+        && incoming().ownerId == request.auth.uid
+        && isValidRescueRelay(incoming(), relayId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(relayId) && isVerified()
+        && !(existing().status in ['resolved', 'cancelled'])
+        && incoming().relayId == existing().relayId
+        && incoming().incidentCode == existing().incidentCode
+        && incoming().emergencyId == existing().emergencyId
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerName == existing().ownerName
+        && incoming().triggerType == existing().triggerType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isValidRescueRelay(incoming(), relayId)
+        && (
+          // Tier 1: Owner full coordination & resolution update
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'locationLabel', 'locationAccuracyMeters', 'locationCapturedAt',
+              'locationMode', 'allowedContactEmails', 'contactResponses', 'timeline',
+              'relayUpdates', 'primaryResponderName', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Authorized contact acknowledgement / responding / unable / note update
+          (
+            (request.auth.token.email in existing().allowedContactEmails) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'contactResponses', 'timeline', 'relayUpdates', 'primaryResponderName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(relayId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+  }
+}

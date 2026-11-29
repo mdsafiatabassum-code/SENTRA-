@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user safety profile, emergency preferences, and privacy settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "preferredCommMethod": { "type": "string", "enum": ["silent_sms_app", "call_location", "circle_escalation"] },
+        "homeLabel": { "type": "string", "maxLength": 160 },
+        "workLabel": { "type": "string", "maxLength": 160 },
+        "locationSharingEnabled": { "type": "boolean" },
+        "discreetModeEnabled": { "type": "boolean" },
+        "autoCheckInIntervalMins": { "type": "number" },
+        "onboardingComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "preferredCommMethod", "locationSharingEnabled", "discreetModeEnabled", "autoCheckInIntervalMins", "onboardingComplete", "createdAt", "updatedAt"]
+    },
+    "TrustedContact": {
+      "title": "TrustedContact",
+      "description": "Authorized trusted emergency contact configured by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "relationship": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "notifyOnSos": { "type": "boolean" },
+        "notifyOnJourney": { "type": "boolean" },
+        "notifyOnMissedCheckIn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "relationship", "phone", "notifyOnSos", "notifyOnJourney", "notifyOnMissedCheckIn", "createdAt", "updatedAt"]
+    },
+    "Journey": {
+      "title": "Journey",
+      "description": "Monitored travel session with route expectations, check-ins, and event detection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "originLabel": { "type": "string", "maxLength": 240 },
+        "travelMode": { "type": "string", "enum": ["WALKING", "CAB", "TRANSIT", "DRIVING"] },
+        "expectedArrivalAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "attention_needed", "escalated", "arrived_safely", "cancelled"] },
+        "isSimulated": { "type": "boolean" },
+        "shareCode": { "type": "string", "maxLength": 32 },
+        "sharedWithContactIds": { "type": "array" },
+        "checkInIntervalMins": { "type": "number" },
+        "lastCheckInLabel": { "type": "string", "maxLength": 120 },
+        "detectedEventType": { "type": "string", "enum": ["none", "unexpected_route_change", "unexpected_stop", "missed_checkin", "delayed_arrival"] },
+        "detectedEventMessage": { "type": "string", "maxLength": 400 },
+        "routeSummary": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "destination", "travelMode", "expectedArrivalAt", "status", "isSimulated", "checkInIntervalMins", "detectedEventType", "createdAt", "updatedAt"]
+    },
+    "EmergencyEvent": {
+      "title": "EmergencyEvent",
+      "description": "Smart emergency escalation and Rescue Relay coordination record owned by userId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "incidentCode": { "type": "string", "maxLength": 32 },
+        "triggerType": { "type": "string", "enum": ["manual_sos", "discreet_sos", "ai_escalation", "missed_checkin", "journey_event"] },
+        "status": { "type": "string", "enum": ["confirming", "active", "contacts_notified", "resolved", "cancelled"] },
+        "isDiscreet": { "type": "boolean" },
+        "locationLabel": { "type": "string", "maxLength": 240 },
+        "locationAccuracyMeters": { "type": "number" },
+        "locationCapturedAt": { "type": "string", "maxLength": 64 },
+        "locationMode": { "type": "string", "enum": ["last_known", "live_session", "unavailable"] },
+        "journeyId": { "type": "string", "maxLength": 128 },
+        "journeyDestination": { "type": "string", "maxLength": 240 },
+        "journeyMode": { "type": "string", "maxLength": 32 },
+        "notifiedCount": { "type": "number" },
+        "selectedContactIds": { "type": "array" },
+        "contactResponses": { "type": "array" },
+        "timeline": { "type": "array" },
+        "relayUpdates": { "type": "array" },
+        "primaryResponderName": { "type": "string", "maxLength": 120 },
+        "relayShareCode": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "triggerType", "status", "isDiscreet", "locationLabel", "notifiedCount", "createdAt", "updatedAt"]
+    },
+    "RescueRelay": {
+      "title": "RescueRelay",
+      "description": "Consent-scoped shared emergency coordination record allowing authorized trusted contacts to acknowledge, claim response, and post updates.",
+      "type": "object",
+      "properties": {
+        "relayId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "incidentCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "emergencyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "triggerType": { "type": "string", "enum": ["manual_sos", "discreet_sos", "ai_escalation", "missed_checkin", "journey_event"] },
+        "status": { "type": "string", "enum": ["confirming", "active", "contacts_notified", "resolved", "cancelled"] },
+        "locationLabel": { "type": "string", "maxLength": 240 },
+        "locationAccuracyMeters": { "type": "number" },
+        "locationCapturedAt": { "type": "string", "maxLength": 64 },
+        "locationMode": { "type": "string", "enum": ["last_known", "live_session", "unavailable"] },
+        "journeySummary": { "type": "string", "maxLength": 240 },
+        "allowedContactEmails": { "type": "array" },
+        "contactResponses": { "type": "array" },
+        "timeline": { "type": "array" },
+        "relayUpdates": { "type": "array" },
+        "primaryResponderName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relayId", "incidentCode", "emergencyId", "ownerId", "ownerName", "triggerType", "status", "locationLabel", "allowedContactEmails", "contactResponses", "timeline", "createdAt", "updatedAt"]
+    },
+    "IncidentReport": {
+      "title": "IncidentReport",
+      "description": "User-authored Evidence Guardian & SENTRA Aftercare incident record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["harassment", "stalking", "unsafe_transit", "unwanted_attention", "verbal_threat", "other"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "occurredAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 240 },
+        "peopleInvolved": { "type": "string", "maxLength": 400 },
+        "severity": { "type": "string", "enum": ["low", "moderate", "high", "critical"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "attachmentNames": { "type": "array" },
+        "evidenceItems": { "type": "array" },
+        "aiSummary": { "type": "object" },
+        "status": { "type": "string", "enum": ["draft", "open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "description", "occurredAt", "severity", "status", "createdAt", "updatedAt"]
+    },
+    "SafetyCheckIn": {
+      "title": "SafetyCheckIn",
+      "description": "Chronological safety check-in or activity log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["checkin_safe", "journey_started", "journey_arrived", "emergency_triggered", "emergency_resolved", "incident_logged", "rehearsal_completed"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "category", "summary", "createdAt"]
+    },
+    "SharedJourney": {
+      "title": "SharedJourney",
+      "description": "Consent-based shared journey status accessible to authorized trusted contacts via share code or email.",
+      "type": "object",
+      "properties": {
+        "shareCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "travelMode": { "type": "string", "enum": ["WALKING", "CAB", "TRANSIT", "DRIVING"] },
+        "status": { "type": "string", "enum": ["active", "attention_needed", "escalated", "arrived_safely", "cancelled"] },
+        "emergencyActive": { "type": "boolean" },
+        "lastLocationLabel": { "type": "string", "maxLength": 240 },
+        "lastCheckInLabel": { "type": "string", "maxLength": 120 },
+        "expectedArrivalAt": { "type": "string", "maxLength": 64 },
+        "isSimulated": { "type": "boolean" },
+        "allowedContactEmails": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shareCode", "ownerId", "ownerName", "destination", "travelMode", "status", "emergencyActive", "isSimulated", "allowedContactEmails", "updatedAt"]
+    },
+    "SafetyRehearsal": {
+      "title": "SafetyRehearsal",
+      "description": "Completed or in-progress SENTRA Safety Rehearsal simulation session owned strictly by userId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scenarioId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "scenarioTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "selectedActions": { "type": "array" },
+        "aiFeedbackNotes": { "type": "array" },
+        "preparednessScore": { "type": "number" },
+        "lessonsLearned": { "type": "array" },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "scenarioId", "scenarioTitle", "topic", "selectedActions", "preparednessScore", "completedAt", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user safety profile and preferences owned strictly by userId."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/TrustedContact" },
+      "description": "Trusted contacts subcollection owned strictly by userId."
+    },
+    "/users/{userId}/journeys/{journeyId}": {
+      "schema": { "$ref": "#/entities/Journey" },
+      "description": "Monitored journeys subcollection owned strictly by userId."
+    },
+    "/users/{userId}/emergencies/{emergencyId}": {
+      "schema": { "$ref": "#/entities/EmergencyEvent" },
+      "description": "Emergency escalation and Rescue Relay records owned strictly by userId."
+    },
+    "/users/{userId}/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/IncidentReport" },
+      "description": "Evidence Guardian and Aftercare incident records owned strictly by userId."
+    },
+    "/users/{userId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/SafetyCheckIn" },
+      "description": "Safety check-in and activity timeline entries owned strictly by userId."
+    },
+    "/users/{userId}/rehearsals/{rehearsalId}": {
+      "schema": { "$ref": "#/entities/SafetyRehearsal" },
+      "description": "Safety Rehearsal simulation history and preparedness scores owned strictly by userId."
+    },
+    "/sharedJourneys/{shareCode}": {
+      "schema": { "$ref": "#/entities/SharedJourney" },
+      "description": "Consent-scoped shared journey records readable by the owner or explicitly authorized trusted contact emails."
+    },
+    "/rescueRelays/{relayId}": {
+      "schema": { "$ref": "#/entities/RescueRelay" },
+      "description": "Consent-scoped Rescue Relay coordination records readable and respondable by owner or explicitly authorized trusted contact emails."
+    }
+  }
+}
